@@ -167,14 +167,14 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}
       <button id="btnLob" class="primary" title="Cliquer sur la carte pour tracer un relèvement">＋ Relèvement</button>
     </div>
     <div class="actions" style="margin-top:8px">
-      <button id="btnImport">Importer XLSX</button>
+      <button id="btnImport" title="Importer un fichier XLSX, XLS, CSV ou XML">Import XLSX/XML</button>
       <button id="btnExport">Exporter XLSX</button>
     </div>
     <div class="actions" style="margin-top:8px">
       <button id="btnZip">Exporter ZIP</button>
       <button id="btnClear" class="danger">Réinitialiser</button>
     </div>
-    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv,.xml,.kml,.gpx" hidden>
     <div class="field">
       <label class="lbl" for="rayLen">Longueur des rayons (km)</label>
       <input id="rayLen" type="number" min="1" max="500" step="1" value="60">
@@ -408,23 +408,77 @@ function fileTimestamp() {
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
 }
 
+function buildStationNameIndex(stations) {
+  const byLowerName = new Map();
+  for (const s of stations) {
+    const key = s.name.toLowerCase();
+    if (!byLowerName.has(key)) byLowerName.set(key, s);
+  }
+  return byLowerName;
+}
+
+function addParsedStation(stations, byLowerName, name, lat, lng) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const station = {
+    id: uid(),
+    name: name || `Station ${stations.length + 1}`,
+    lat,
+    lng
+  };
+  stations.push(station);
+  const key = station.name.toLowerCase();
+  if (!byLowerName.has(key)) byLowerName.set(key, station);
+  return station;
+}
+
+function addParsedLob(o, lobs, stations, byLowerName, fallbackStation = null) {
+  const az = parseFloat(pickField(o, 'azimut', 'azimuth', 'az', 'cap', 'angle', 'bearing'));
+  if (!Number.isFinite(az)) return;
+
+  const stName = String(pickField(o, 'station', 'nom', 'site')).trim();
+  const freq = parseFloat(pickField(o, 'frequencemhz', 'frequence', 'freq', 'mhz'));
+  const time = String(pickField(o, 'heure', 'time', 'timestamp', 'date'));
+  const lowerName = stName.toLowerCase();
+
+  let st = stName ? byLowerName.get(lowerName) : fallbackStation;
+  const inlineLat = parseFloat(pickField(o, 'latitude', 'lat'));
+  const inlineLng = parseFloat(pickField(o, 'longitude', 'lon', 'lng', 'long'));
+
+  // Autorise les coordonnées de station directement sur l'élément relèvement
+  if ((!st || !Number.isFinite(st.lat)) && Number.isFinite(inlineLat) && Number.isFinite(inlineLng)) {
+    if (st) {
+      st.lat = inlineLat;
+      st.lng = inlineLng;
+    } else {
+      st = addParsedStation(stations, byLowerName, stName, inlineLat, inlineLng);
+    }
+  } else if (!st && stName) {
+    st = { id: uid(), name: stName, lat: NaN, lng: NaN };
+    stations.push(st);
+    byLowerName.set(lowerName, st);
+  }
+  if (!st) return;
+
+  lobs.push({
+    id: uid(),
+    stationId: st.id,
+    az: normalizeAzimuth(az),
+    freq: Number.isFinite(freq) ? freq : null,
+    time
+  });
+}
+
 function parseStationsSheet(sheet) {
   const stations = [];
   if (!sheet) return stations;
+  const byLowerName = new Map();
 
   for (const row of XLSX.utils.sheet_to_json(sheet, { defval: '' })) {
     const o = normalizeRow(row);
     const name = String(pickField(o, 'nom', 'name', 'station', 'site')).trim();
     const lat = parseFloat(pickField(o, 'latitude', 'lat'));
     const lng = parseFloat(pickField(o, 'longitude', 'lon', 'lng', 'long'));
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
-
-    stations.push({
-      id: uid(),
-      name: name || `Station ${stations.length + 1}`,
-      lat,
-      lng
-    });
+    addParsedStation(stations, byLowerName, name, lat, lng);
   }
   return stations;
 }
@@ -433,37 +487,9 @@ function parseLobsSheet(sheet, stations) {
   const lobs = [];
   if (!sheet) return lobs;
 
-  const byLowerName = new Map();
-  for (const s of stations) {
-    const key = s.name.toLowerCase();
-    if (!byLowerName.has(key)) byLowerName.set(key, s);
-  }
-
+  const byLowerName = buildStationNameIndex(stations);
   for (const row of XLSX.utils.sheet_to_json(sheet, { defval: '' })) {
-    const o = normalizeRow(row);
-    const stName = String(pickField(o, 'station', 'nom', 'site')).trim();
-    const az = parseFloat(pickField(o, 'azimut', 'azimuth', 'az', 'cap', 'angle'));
-    if (!Number.isFinite(az)) continue;
-
-    const freq = parseFloat(pickField(o, 'frequencemhz', 'frequence', 'freq', 'mhz'));
-    const time = String(pickField(o, 'heure', 'time', 'timestamp', 'date'));
-    const lowerName = stName.toLowerCase();
-
-    let st = byLowerName.get(lowerName);
-    if (!st && stName) {
-      st = { id: uid(), name: stName, lat: NaN, lng: NaN };
-      stations.push(st);
-      byLowerName.set(lowerName, st);
-    }
-    if (!st) continue;
-
-    lobs.push({
-      id: uid(),
-      stationId: st.id,
-      az: normalizeAzimuth(az),
-      freq: Number.isFinite(freq) ? freq : null,
-      time
-    });
+    addParsedLob(normalizeRow(row), lobs, stations, byLowerName);
   }
   return lobs;
 }
@@ -475,6 +501,132 @@ function parseWorkbook(wb) {
   const stations = parseStationsSheet(stSheetName && wb.Sheets[stSheetName]);
   const lobs = parseLobsSheet(lbSheetName && wb.Sheets[lbSheetName], stations);
   return { stations, lobs };
+}
+
+const XML_STATION_TAGS = new Set(['station', 'st', 'site', 'wpt', 'waypoint', 'placemark']);
+const XML_LOB_TAGS = new Set(['lob', 'relevement', 'bearing', 'ray', 'gonio', 'df', 'mesure']);
+const XML_ROW_TAGS = new Set(['row', 'item', 'record', 'entry', 'ligne']);
+
+function collectXmlExtendedData(extEl, out) {
+  for (const node of extEl.querySelectorAll('*')) {
+    const tag = normalizeHeader(node.localName || node.tagName);
+    if (tag !== 'data' && tag !== 'simpledata') continue;
+    const key = node.getAttribute('name');
+    if (!key) continue;
+
+    let val = node.textContent;
+    if (tag === 'data') {
+      for (const sub of node.children) {
+        if (normalizeHeader(sub.localName || sub.tagName) === 'value') {
+          val = sub.textContent;
+          break;
+        }
+      }
+    }
+    out[normalizeHeader(key)] = val.trim();
+  }
+}
+
+function xmlElementToRecord(el) {
+  const out = {};
+  for (const attr of el.attributes) {
+    out[normalizeHeader(attr.name)] = attr.value;
+  }
+  for (const child of el.children) {
+    const tag = normalizeHeader(child.localName || child.tagName);
+    if (tag === 'extendeddata') {
+      collectXmlExtendedData(child, out);
+    } else if (!child.children.length) {
+      out[tag] = child.textContent.trim();
+    }
+  }
+  // Support KML <Point><coordinates>lon,lat[,alt]</coordinates></Point>
+  if (out.latitude == null && out.lat == null) {
+    for (const node of el.querySelectorAll('*')) {
+      if (normalizeHeader(node.localName || node.tagName) !== 'point') continue;
+      for (const sub of node.children) {
+        if (normalizeHeader(sub.localName || sub.tagName) !== 'coordinates') continue;
+        const parts = sub.textContent.trim().split(/[\s,]+/);
+        if (parts.length >= 2) {
+          out.longitude = parts[0];
+          out.latitude = parts[1];
+        }
+        break;
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+function findAncestorStation(el, stationByElement) {
+  let cur = el.parentElement;
+  while (cur) {
+    const st = stationByElement.get(cur);
+    if (st) return st;
+    cur = cur.parentElement;
+  }
+  return null;
+}
+
+function parseXml(xmlText, rawBytes) {
+  const doc = new DOMParser().parseFromString(xmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new Error('XML invalide');
+  }
+
+  const rootTag = normalizeHeader(doc.documentElement.localName || doc.documentElement.tagName);
+  if (rootTag === 'workbook') {
+    return parseWorkbook(XLSX.read(rawBytes, { type: 'array' }));
+  }
+
+  const stations = [];
+  const lobs = [];
+  const byLowerName = new Map();
+  const stationByElement = new WeakMap();
+  const elements = Array.from(doc.getElementsByTagName('*'));
+  const records = elements.map(xmlElementToRecord);
+
+  elements.forEach((el, i) => {
+    const tag = normalizeHeader(el.localName || el.tagName);
+    const parentTag = el.parentElement
+      ? normalizeHeader(el.parentElement.localName || el.parentElement.tagName)
+      : '';
+    const isStation = XML_STATION_TAGS.has(tag) || (XML_ROW_TAGS.has(tag) && /sta|station|site/.test(parentTag));
+    if (!isStation) return;
+
+    const o = records[i];
+    if (tag === 'placemark' && String(o.type || '').toLowerCase() === 'fix') return;
+
+    const name = String(pickField(o, 'nom', 'name', 'station', 'site')).trim();
+    const lat = parseFloat(pickField(o, 'latitude', 'lat'));
+    const lng = parseFloat(pickField(o, 'longitude', 'lon', 'lng', 'long'));
+    const st = addParsedStation(stations, byLowerName, name, lat, lng);
+    if (st) stationByElement.set(el, st);
+  });
+
+  elements.forEach((el, i) => {
+    const tag = normalizeHeader(el.localName || el.tagName);
+    const parentTag = el.parentElement
+      ? normalizeHeader(el.parentElement.localName || el.parentElement.tagName)
+      : '';
+    const o = records[i];
+    const isLob = XML_LOB_TAGS.has(tag)
+      || (tag === 'placemark' && pickField(o, 'azimut', 'azimuth', 'az', 'cap', 'angle', 'bearing') !== '')
+      || (XML_ROW_TAGS.has(tag) && /rel|relev|lob|bearing|goni/.test(parentTag));
+    if (!isLob) return;
+
+    const fallbackStation = findAncestorStation(el, stationByElement);
+    addParsedLob(o, lobs, stations, byLowerName, fallbackStation);
+  });
+
+  return { stations, lobs };
+}
+
+function isXmlFile(file, bytes) {
+  if (/\.(xml|kml|gpx)$/i.test(file.name)) return true;
+  const head = new TextDecoder().decode(bytes.subarray(0, 64)).replace(/^\uFEFF/, '').trimStart();
+  return head.startsWith('<');
 }
 
 function buildWorkbook(stations, lobs, stationById, fix) {
@@ -890,12 +1042,14 @@ async function exportZip() {
   toast('Archive ZIP générée');
 }
 
-function importXlsx(file) {
+function importFile(file) {
   const reader = new FileReader();
   reader.onload = e => {
     try {
-      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-      const { stations, lobs } = parseWorkbook(wb);
+      const bytes = new Uint8Array(e.target.result);
+      const { stations, lobs } = isXmlFile(file, bytes)
+        ? parseXml(new TextDecoder().decode(bytes), bytes)
+        : parseWorkbook(XLSX.read(bytes, { type: 'array' }));
 
       if (!stations.length) {
         toast('Aucune station reconnue dans le fichier');
@@ -953,7 +1107,7 @@ function bindToolbar() {
 
   dom.fileInput.onchange = e => {
     const file = e.target.files && e.target.files[0];
-    if (file) importXlsx(file);
+    if (file) importFile(file);
     e.target.value = '';
   };
 
