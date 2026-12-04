@@ -585,40 +585,53 @@ function parseXml(xmlText, rawBytes) {
   const byLowerName = new Map();
   const stationByElement = new WeakMap();
   const elements = Array.from(doc.getElementsByTagName('*'));
-  const records = elements.map(xmlElementToRecord);
+  const recordCache = new Map();
 
-  elements.forEach((el, i) => {
-    const tag = normalizeHeader(el.localName || el.tagName);
-    const parentTag = el.parentElement
+  const getRecord = el => {
+    let rec = recordCache.get(el);
+    if (!rec) {
+      rec = xmlElementToRecord(el);
+      recordCache.set(el, rec);
+    }
+    return rec;
+  };
+
+  const tagInfo = elements.map(el => ({
+    el,
+    tag: normalizeHeader(el.localName || el.tagName),
+    parentTag: el.parentElement
       ? normalizeHeader(el.parentElement.localName || el.parentElement.tagName)
-      : '';
-    const isStation = XML_STATION_TAGS.has(tag) || (XML_ROW_TAGS.has(tag) && /sta|station|site/.test(parentTag));
-    if (!isStation) return;
+      : ''
+  }));
 
-    const o = records[i];
-    if (tag === 'placemark' && String(o.type || '').toLowerCase() === 'fix') return;
+  for (const { el, tag, parentTag } of tagInfo) {
+    const isStation = XML_STATION_TAGS.has(tag) || (XML_ROW_TAGS.has(tag) && /sta|station|site/.test(parentTag));
+    if (!isStation) continue;
+
+    const o = getRecord(el);
+    if (tag === 'placemark' && String(o.type || '').toLowerCase() === 'fix') continue;
 
     const name = String(pickField(o, 'nom', 'name', 'station', 'site')).trim();
     const lat = parseFloat(pickField(o, 'latitude', 'lat'));
     const lng = parseFloat(pickField(o, 'longitude', 'lon', 'lng', 'long'));
     const st = addParsedStation(stations, byLowerName, name, lat, lng);
     if (st) stationByElement.set(el, st);
-  });
+  }
 
-  elements.forEach((el, i) => {
-    const tag = normalizeHeader(el.localName || el.tagName);
-    const parentTag = el.parentElement
-      ? normalizeHeader(el.parentElement.localName || el.parentElement.tagName)
-      : '';
-    const o = records[i];
-    const isLob = XML_LOB_TAGS.has(tag)
-      || (tag === 'placemark' && pickField(o, 'azimut', 'azimuth', 'az', 'cap', 'angle', 'bearing') !== '')
+  for (const { el, tag, parentTag } of tagInfo) {
+    const isLobCandidate = XML_LOB_TAGS.has(tag)
+      || tag === 'placemark'
       || (XML_ROW_TAGS.has(tag) && /rel|relev|lob|bearing|goni/.test(parentTag));
-    if (!isLob) return;
+    if (!isLobCandidate) continue;
+
+    const o = getRecord(el);
+    if (tag === 'placemark' && pickField(o, 'azimut', 'azimuth', 'az', 'cap', 'angle', 'bearing') === '') {
+      continue;
+    }
 
     const fallbackStation = findAncestorStation(el, stationByElement);
     addParsedLob(o, lobs, stations, byLowerName, fallbackStation);
-  });
+  }
 
   return { stations, lobs };
 }
