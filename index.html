@@ -1,0 +1,1134 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07152b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%234fa3f7' stroke-width='1.6' stroke-linejoin='round'%3E%3Cpath d='M16 3c1.4 3 1.6 9 1.2 21L16 29l-1.2-5C14.4 12 14.6 6 16 3z'/%3E%3Cpath d='M16 11.5 30 14v2.5l-14-1-14 1V14z'/%3E%3Cpath d='M16 24.5 22.5 29l-1 1.2-5.5-3.2-5.5 3.2-1-1.2z'/%3E%3C/svg%3E">
+<title>Plateforme LOB · Goniométrie VHF</title>
+
+<link rel="stylesheet" href="lib/leaflet.css"
+      onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'">
+<script src="lib/leaflet.js"
+        onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';document.head.appendChild(s)"></script>
+<script src="lib/xlsx.full.min.js"
+        onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';document.head.appendChild(s)"></script>
+<script src="lib/jszip.min.js"
+        onerror="this.onerror=null;var s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';document.head.appendChild(s)"></script>
+
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#07152b;--tx:#e6eefb;--mut:#8fa6c9;--bd:#244a82;
+  --panel:rgba(9,30,64,.93);--panel2:#12305f;--ac:#4fa3f7;--ac2:#1f5fb8;
+  --amb:#ffb020;--red:#ff5c5c;--ok:#4fd1a1;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{
+  font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color:var(--tx);
+  background:
+    linear-gradient(rgba(79,163,247,.05) 1px,transparent 1px) 0 0/28px 28px,
+    linear-gradient(90deg,rgba(79,163,247,.05) 1px,transparent 1px) 0 0/28px 28px,
+    radial-gradient(1200px 800px at 80% -10%,#0d2a55 0%,#07152b 60%);
+  display:flex;overflow:hidden;
+}
+
+/* ---------- Sidebar ---------- */
+.sidebar{
+  position:relative;z-index:1000;width:390px;min-width:390px;height:100%;
+  overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px;
+  background:var(--panel);border-right:1px solid var(--bd);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+}
+.sidebar::-webkit-scrollbar{width:10px}
+.sidebar::-webkit-scrollbar-thumb{background:#1b3f77;border-radius:10px}
+.sidebar::-webkit-scrollbar-track{background:transparent}
+
+.brand{display:flex;align-items:center;gap:10px;padding:2px 2px 4px}
+.brand svg{width:32px;height:32px;flex:0 0 auto;filter:drop-shadow(0 0 8px rgba(79,163,247,.5))}
+.brand h1{margin:0;font-size:16px;letter-spacing:.02em}
+.brand p{margin:0;font-size:11.5px;color:var(--mut);letter-spacing:.06em;text-transform:uppercase}
+
+.card{background:rgba(18,48,95,.45);border:1px solid var(--bd);border-radius:14px;padding:11px}
+.h{
+  display:flex;justify-content:space-between;align-items:center;
+  font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;
+  color:var(--mut);margin-bottom:9px;
+}
+.badge{
+  background:rgba(79,163,247,.18);border:1px solid rgba(79,163,247,.4);color:var(--ac);
+  border-radius:20px;padding:1px 8px;font-size:11px;font-weight:700;letter-spacing:0;
+}
+
+.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{
+  font:inherit;font-size:13.5px;color:var(--tx);background:var(--panel2);
+  border:1px solid var(--bd);border-radius:10px;padding:9px 10px;cursor:pointer;
+  transition:background .15s,border-color .15s,transform .05s;
+}
+button:hover{background:#1a4488;border-color:var(--ac)}
+button:active{transform:translateY(1px)}
+button.primary{background:linear-gradient(180deg,#2f83e4,#1f5fb8);border-color:#3d8ce8}
+button.primary:hover{background:linear-gradient(180deg,#3d8ce8,#2468c4)}
+button.active{outline:2px solid var(--amb);outline-offset:1px;border-color:var(--amb)}
+button.danger:hover{background:#7a2230;border-color:var(--red)}
+.w-full{width:100%;margin-top:10px}
+
+.field{margin-top:10px}
+.lbl{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);margin-bottom:4px}
+input,select{
+  font:inherit;font-size:13.5px;color:var(--tx);background:#0a1d3a;
+  border:1px solid var(--bd);border-radius:8px;padding:7px 8px;width:100%;
+  transition:border-color .15s,box-shadow .15s;
+}
+input:focus,select:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 2px rgba(79,163,247,.25)}
+input[type=number]{-moz-appearance:textfield;appearance:textfield}
+
+.list{display:flex;flex-direction:column;gap:6px;max-height:230px;overflow-y:auto;padding-right:2px}
+.list::-webkit-scrollbar{width:8px}
+.list::-webkit-scrollbar-thumb{background:#1b3f77;border-radius:8px}
+.empty{margin:4px 0;color:var(--mut);font-size:12.5px;line-height:1.4}
+
+.item{
+  display:grid;gap:5px;align-items:center;
+  background:rgba(7,21,43,.62);border:1px solid var(--bd);border-radius:10px;padding:6px 7px;
+}
+.item input,.item select{padding:5px 6px;font-size:12.5px;border-radius:6px}
+.item.st{grid-template-columns:1.15fr .85fr .85fr auto}
+.item.lob{grid-template-columns:10px 1.35fr .75fr .75fr auto}
+.swatch{width:10px;height:10px;border-radius:50%;background:var(--c);box-shadow:0 0 8px var(--c)}
+.item .del{padding:2px 7px;font-size:13px;line-height:1.1;color:var(--mut);background:transparent;border-color:transparent}
+.item .del:hover{color:var(--red);background:rgba(255,92,92,.12);border-color:transparent}
+.item.sel{border-color:var(--amb);box-shadow:0 0 0 1px rgba(255,176,32,.35) inset}
+
+.fixgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fixgrid>div{background:rgba(7,21,43,.62);border:1px solid var(--bd);border-radius:10px;padding:7px 9px}
+.fixgrid b{display:block;font-size:15px;letter-spacing:.02em;margin-top:1px}
+.warn{color:var(--amb);font-size:12.5px;margin:0}
+#btnCopy{margin-top:10px}
+
+/* ---------- Map ---------- */
+#map{flex:1;height:100%;background:#07152b;position:relative;z-index:1}
+#map.picking{cursor:crosshair}
+#map.picking *{cursor:crosshair!important}
+.leaflet-container{background:#07152b;font-family:inherit}
+.leaflet-control-attribution{background:rgba(7,21,43,.82)!important;color:#8fa6c9!important;font-size:10.5px!important}
+.leaflet-control-attribution a{color:#4fa3f7!important}
+.leaflet-control-zoom a{background:#12305f!important;color:#e6eefb!important;border-color:#244a82!important}
+.leaflet-control-zoom a:hover{background:#1a4488!important}
+.leaflet-tooltip{
+  background:rgba(9,30,64,.95)!important;border:1px solid #244a82!important;color:#e6eefb!important;
+  box-shadow:0 4px 14px rgba(0,0,0,.4)!important;font-size:12px!important;padding:4px 8px!important;
+  border-radius:7px!important;
+}
+.leaflet-tooltip-top:before{border-top-color:#244a82!important}
+.leaflet-tooltip-right:before{border-right-color:#244a82!important}
+.leaflet-tooltip-left:before{border-left-color:#244a82!important}
+.leaflet-tooltip-bottom:before{border-bottom-color:#244a82!important}
+
+/* ---------- Toast ---------- */
+#toast{
+  position:fixed;left:50%;bottom:26px;transform:translate(-50%,20px);z-index:5000;
+  background:rgba(18,48,95,.97);border:1px solid var(--ac);color:var(--tx);
+  padding:9px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;
+  transition:opacity .2s,transform .2s;box-shadow:0 8px 26px rgba(0,0,0,.5);
+}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media(max-width:840px){
+  body{flex-direction:column}
+  .sidebar{width:100%;min-width:0;height:52%;border-right:none;border-bottom:1px solid var(--bd)}
+  #map{height:48%;flex:0 0 48%}
+}
+</style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <header class="brand">
+    <svg viewBox="0 0 32 32" fill="none" stroke="#4fa3f7" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+      <path d="M16 3c1.4 3 1.6 9 1.2 21L16 29l-1.2-5C14.4 12 14.6 6 16 3z"/>
+      <path d="M16 11.5 30 14v2.5l-14-1-14 1V14z"/>
+      <path d="M16 24.5 22.5 29l-1 1.2-5.5-3.2-5.5 3.2-1-1.2z"/>
+    </svg>
+    <div>
+      <h1>Plateforme LOB</h1>
+      <p>Goniométrie VHF · triangulation</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <div class="h">Outils</div>
+    <div class="actions">
+      <button id="btnStation" class="primary" title="Cliquer sur la carte pour poser une station">＋ Station</button>
+      <button id="btnLob" class="primary" title="Cliquer sur la carte pour tracer un relèvement">＋ Relèvement</button>
+    </div>
+    <div class="actions" style="margin-top:8px">
+      <button id="btnImport">Importer XLSX</button>
+      <button id="btnExport">Exporter XLSX</button>
+    </div>
+    <div class="actions" style="margin-top:8px">
+      <button id="btnZip">Exporter ZIP</button>
+      <button id="btnClear" class="danger">Réinitialiser</button>
+    </div>
+    <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+    <div class="field">
+      <label class="lbl" for="rayLen">Longueur des rayons (km)</label>
+      <input id="rayLen" type="number" min="1" max="500" step="1" value="60">
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="h">Stations <span id="stCount" class="badge">0</span></div>
+    <div id="stationList" class="list"></div>
+  </section>
+
+  <section class="card">
+    <div class="h">Relèvements <span id="lobCount" class="badge">0</span></div>
+    <div id="lobList" class="list"></div>
+  </section>
+
+  <section class="card">
+    <div class="h">Point de fixe</div>
+    <div id="result"></div>
+  </section>
+</aside>
+
+<main id="map"></main>
+<div id="toast"></div>
+
+<script>
+(function () {
+'use strict';
+
+/* =========================================================
+   Constantes & configuration
+   ========================================================= */
+const STORAGE_KEY = 'lob-vhf-v1';
+const DEFAULT_RAY_KM = 60;
+const MAP_CENTER = [46.6, 2.4];
+const MAP_ZOOM = 6;
+
+const DEG_TO_RAD = Math.PI / 180;
+const RAD_TO_DEG = 180 / Math.PI;
+const EARTH_RADIUS_M = 6371000;
+const METERS_PER_DEG_LAT = 110540;
+const METERS_PER_DEG_LNG_EQ = 111320;
+
+const DET_EPSILON = 1e-9;
+const CHI2_95_DOF2 = 5.991; // Valeur critique chi2 (95 %, 2 ddl) pour l'ellipse de confiance
+const ELLIPSE_STEP_DEG = 6;
+
+const HUE_STEP_DEG = 67;
+const COORD_SCALE = 1e5;
+const TOAST_MS = 2200;
+const BOOT_MAX_TRIES = 120;
+const BOOT_RETRY_MS = 100;
+
+const HTML_ESCAPE_MAP = {
+  '&': '&amp;',
+  '<': '&lt;',
+  '>': '&gt;',
+  '"': '&quot;',
+  "'": '&#39;'
+};
+
+/* =========================================================
+   Utilitaires généraux & géodésie (fonctions pures)
+   ========================================================= */
+const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+const escapeHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
+const normalizeAzimuth = deg => ((deg % 360) + 360) % 360;
+const roundCoord = val => Math.round(val * COORD_SCALE) / COORD_SCALE;
+const lobColor = index => `hsl(${(index * HUE_STEP_DEG) % 360} 85% 62%)`;
+
+function computeBearing(lat1, lng1, lat2, lng2) {
+  const p1 = lat1 * DEG_TO_RAD;
+  const p2 = lat2 * DEG_TO_RAD;
+  const dl = (lng2 - lng1) * DEG_TO_RAD;
+  const y = Math.sin(dl) * Math.cos(p2);
+  const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  return (Math.atan2(y, x) * RAD_TO_DEG + 360) % 360;
+}
+
+function destinationPoint(lat, lng, azDeg, distM) {
+  const d = distM / EARTH_RADIUS_M;
+  const th = azDeg * DEG_TO_RAD;
+  const p1 = lat * DEG_TO_RAD;
+  const l1 = lng * DEG_TO_RAD;
+  const sinP1 = Math.sin(p1);
+  const cosP1 = Math.cos(p1);
+  const sinD = Math.sin(d);
+  const cosD = Math.cos(d);
+
+  const p2 = Math.asin(sinP1 * cosD + cosP1 * sinD * Math.cos(th));
+  const l2 = l1 + Math.atan2(Math.sin(th) * sinD * cosP1, cosD - sinP1 * Math.sin(p2));
+  return [p2 * RAD_TO_DEG, ((l2 * RAD_TO_DEG + 540) % 360) - 180];
+}
+
+/* =========================================================
+   Calcul du point de fixe (moindres carrés, pur & testable)
+   ========================================================= */
+function computeConfidenceEllipse(a11, a12, a22, det, sse, n, x, y, lat0, lng0, kx, ky) {
+  if (n <= 2 || sse <= 0) return null;
+
+  const s2 = sse / (n - 2);
+  const c11 = (a22 / det) * s2;
+  const c12 = (-a12 / det) * s2;
+  const c22 = (a11 / det) * s2;
+
+  const trace = c11 + c22;
+  const diff = c11 - c22;
+  const disc = Math.sqrt(Math.max(0, (diff * diff) / 4 + c12 * c12));
+  const l1 = trace / 2 + disc;
+  const l2 = trace / 2 - disc;
+  if (l1 <= 0) return null;
+
+  const k = Math.sqrt(CHI2_95_DOF2);
+  const semiMajor = Math.sqrt(l1) * k;
+  const semiMinor = Math.sqrt(Math.max(l2, 0)) * k;
+  const phi = 0.5 * Math.atan2(2 * c12, diff);
+
+  const cosPhi = Math.cos(phi);
+  const sinPhi = Math.sin(phi);
+  const pts = [];
+
+  for (let deg = 0; deg < 360; deg += ELLIPSE_STEP_DEG) {
+    const rad = deg * DEG_TO_RAD;
+    const cosR = Math.cos(rad);
+    const sinR = Math.sin(rad);
+    const ex = semiMajor * cosR * cosPhi - semiMinor * sinR * sinPhi;
+    const ey = semiMajor * cosR * sinPhi + semiMinor * sinR * cosPhi;
+    pts.push([lat0 + (y + ey) / ky, lng0 + (x + ex) / kx]);
+  }
+
+  return { pts, a: semiMajor, b: semiMinor };
+}
+
+function computeFix(lobs, stationById) {
+  const valid = [];
+  let sumLat = 0;
+  let sumLng = 0;
+
+  for (const lob of lobs) {
+    const station = stationById.get(lob.stationId);
+    if (!station) continue;
+    valid.push({ station, azRad: lob.az * DEG_TO_RAD });
+    sumLat += station.lat;
+    sumLng += station.lng;
+  }
+
+  const count = valid.length;
+  if (count < 2) return null;
+
+  const lat0 = sumLat / count;
+  const lng0 = sumLng / count;
+  const kx = METERS_PER_DEG_LNG_EQ * Math.cos(lat0 * DEG_TO_RAD);
+  const ky = METERS_PER_DEG_LAT;
+
+  let a11 = 0, a12 = 0, a22 = 0, b1 = 0, b2 = 0;
+  const normals = new Array(count);
+
+  for (let i = 0; i < count; i++) {
+    const { station, azRad } = valid[i];
+    const px = (station.lng - lng0) * kx;
+    const py = (station.lat - lat0) * ky;
+    const nx = -Math.cos(azRad); // normale unitaire au rayon
+    const ny = Math.sin(azRad);
+    const d = nx * px + ny * py;
+
+    a11 += nx * nx;
+    a12 += nx * ny;
+    a22 += ny * ny;
+    b1 += d * nx;
+    b2 += d * ny;
+    normals[i] = { nx, ny, d };
+  }
+
+  const det = a11 * a22 - a12 * a12;
+  if (Math.abs(det) < DET_EPSILON) {
+    return { degenerate: true, count };
+  }
+
+  const x = (a22 * b1 - a12 * b2) / det;
+  const y = (-a12 * b1 + a11 * b2) / det;
+
+  let sse = 0;
+  for (let i = 0; i < count; i++) {
+    const { nx, ny, d } = normals[i];
+    const residual = nx * x + ny * y - d;
+    sse += residual * residual;
+  }
+
+  const rms = Math.sqrt(sse / count);
+  const ellipse = computeConfidenceEllipse(a11, a12, a22, det, sse, count, x, y, lat0, lng0, kx, ky);
+
+  return {
+    lat: lat0 + y / ky,
+    lng: lng0 + x / kx,
+    rms,
+    n: count,
+    ellipse,
+    semiMajor: ellipse ? ellipse.a : 0,
+    count
+  };
+}
+
+/* =========================================================
+   Import / Export (fonctions pures de transformation)
+   ========================================================= */
+const normalizeHeader = s => String(s == null ? '' : s)
+  .toLowerCase()
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]/g, '');
+
+function normalizeRow(row) {
+  const out = {};
+  for (const key of Object.keys(row)) {
+    out[normalizeHeader(key)] = row[key];
+  }
+  return out;
+}
+
+function pickField(obj, ...normalizedKeys) {
+  for (const key of normalizedKeys) {
+    const v = obj[key];
+    if (v !== undefined && v !== null && v !== '') return v;
+  }
+  return '';
+}
+
+function fileTimestamp() {
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+}
+
+function parseStationsSheet(sheet) {
+  const stations = [];
+  if (!sheet) return stations;
+
+  for (const row of XLSX.utils.sheet_to_json(sheet, { defval: '' })) {
+    const o = normalizeRow(row);
+    const name = String(pickField(o, 'nom', 'name', 'station', 'site')).trim();
+    const lat = parseFloat(pickField(o, 'latitude', 'lat'));
+    const lng = parseFloat(pickField(o, 'longitude', 'lon', 'lng', 'long'));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+
+    stations.push({
+      id: uid(),
+      name: name || `Station ${stations.length + 1}`,
+      lat,
+      lng
+    });
+  }
+  return stations;
+}
+
+function parseLobsSheet(sheet, stations) {
+  const lobs = [];
+  if (!sheet) return lobs;
+
+  const byLowerName = new Map();
+  for (const s of stations) {
+    const key = s.name.toLowerCase();
+    if (!byLowerName.has(key)) byLowerName.set(key, s);
+  }
+
+  for (const row of XLSX.utils.sheet_to_json(sheet, { defval: '' })) {
+    const o = normalizeRow(row);
+    const stName = String(pickField(o, 'station', 'nom', 'site')).trim();
+    const az = parseFloat(pickField(o, 'azimut', 'azimuth', 'az', 'cap', 'angle'));
+    if (!Number.isFinite(az)) continue;
+
+    const freq = parseFloat(pickField(o, 'frequencemhz', 'frequence', 'freq', 'mhz'));
+    const time = String(pickField(o, 'heure', 'time', 'timestamp', 'date'));
+    const lowerName = stName.toLowerCase();
+
+    let st = byLowerName.get(lowerName);
+    if (!st && stName) {
+      st = { id: uid(), name: stName, lat: NaN, lng: NaN };
+      stations.push(st);
+      byLowerName.set(lowerName, st);
+    }
+    if (!st) continue;
+
+    lobs.push({
+      id: uid(),
+      stationId: st.id,
+      az: normalizeAzimuth(az),
+      freq: Number.isFinite(freq) ? freq : null,
+      time
+    });
+  }
+  return lobs;
+}
+
+function parseWorkbook(wb) {
+  const stSheetName = wb.SheetNames.find(n => /sta|station/i.test(n)) || wb.SheetNames[0];
+  const lbSheetName = wb.SheetNames.find(n => /rel|relev|lob|bearing|goni/i.test(n)) || wb.SheetNames[1];
+
+  const stations = parseStationsSheet(stSheetName && wb.Sheets[stSheetName]);
+  const lobs = parseLobsSheet(lbSheetName && wb.Sheets[lbSheetName], stations);
+  return { stations, lobs };
+}
+
+function buildWorkbook(stations, lobs, stationById, fix) {
+  const wb = XLSX.utils.book_new();
+
+  const wsStations = XLSX.utils.json_to_sheet(stations.map(s => ({
+    Nom: s.name,
+    Latitude: +s.lat.toFixed(6),
+    Longitude: +s.lng.toFixed(6)
+  })));
+  XLSX.utils.book_append_sheet(wb, wsStations, 'Stations');
+
+  const wsLobs = XLSX.utils.json_to_sheet(lobs.map(l => {
+    const s = stationById.get(l.stationId);
+    return {
+      Station: s ? s.name : '',
+      Azimut: l.az,
+      Frequence_MHz: l.freq == null ? '' : l.freq,
+      Heure: l.time || ''
+    };
+  }));
+  XLSX.utils.book_append_sheet(wb, wsLobs, 'Relevements');
+
+  const fixRows = fix && !fix.degenerate ? [{
+    Latitude: +fix.lat.toFixed(6),
+    Longitude: +fix.lng.toFixed(6),
+    RMS_m: +fix.rms.toFixed(1),
+    Nb_relevements: fix.count,
+    Ellipse_95_m: fix.ellipse ? +fix.ellipse.a.toFixed(1) : ''
+  }] : [{ Info: 'Pas de fixe calculable' }];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fixRows), 'Fixe');
+
+  return wb;
+}
+
+function toGeoJSON(stations, lobs, stationById, rayKm, fix) {
+  const features = [];
+
+  for (const s of stations) {
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+      properties: { type: 'station', name: s.name }
+    });
+  }
+
+  for (const l of lobs) {
+    const s = stationById.get(l.stationId);
+    if (!s) continue;
+    const end = destinationPoint(s.lat, s.lng, l.az, rayKm * 1000);
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: [[s.lng, s.lat], [end[1], end[0]]] },
+      properties: { type: 'lob', station: s.name, azimuth: l.az, freq: l.freq }
+    });
+  }
+
+  if (fix && !fix.degenerate) {
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [fix.lng, fix.lat] },
+      properties: { type: 'fix', rms_m: fix.rms, ellipse_95_m: fix.ellipse ? fix.ellipse.a : null }
+    });
+  }
+
+  return { type: 'FeatureCollection', features };
+}
+
+function downloadBlob(blob, filename) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+}
+
+/* =========================================================
+   État & persistance
+   ========================================================= */
+const state = {
+  stations: [],           // { id, name, lat, lng }
+  stationById: new Map(), // index O(1) synchronisé avec stations
+  lobs: [],               // { id, stationId, az, freq, time }
+  mode: null,             // 'station' | 'lob' | null
+  selectedStation: null,
+  rayKm: DEFAULT_RAY_KM,
+  seq: 1
+};
+
+function rebuildStationIndex() {
+  state.stationById.clear();
+  for (const s of state.stations) {
+    state.stationById.set(s.id, s);
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      stations: state.stations,
+      lobs: state.lobs,
+      rayKm: state.rayKm,
+      seq: state.seq
+    }));
+  } catch (e) { /* quota / mode privé */ }
+}
+
+function loadState() {
+  try {
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (data && Array.isArray(data.stations)) {
+      state.stations = data.stations;
+      state.lobs = Array.isArray(data.lobs) ? data.lobs : [];
+      state.rayKm = data.rayKm || DEFAULT_RAY_KM;
+      state.seq = data.seq || 1;
+      rebuildStationIndex();
+    }
+  } catch (e) { /* JSON invalide ignoré */ }
+}
+
+/* =========================================================
+   Références DOM & notifications
+   ========================================================= */
+const dom = {};
+let toastTimer = null;
+
+function cacheDom() {
+  for (const id of [
+    'btnStation', 'btnLob', 'btnImport', 'btnExport', 'btnZip', 'btnClear',
+    'fileInput', 'rayLen', 'stCount', 'stationList', 'lobCount', 'lobList',
+    'result', 'map', 'toast'
+  ]) {
+    dom[id] = document.getElementById(id);
+  }
+}
+
+function toast(msg) {
+  dom.toast.textContent = msg;
+  dom.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => dom.toast.classList.remove('show'), TOAST_MS);
+}
+
+/* =========================================================
+   Rendu des listes & résultat
+   ========================================================= */
+function renderStations() {
+  dom.stCount.textContent = state.stations.length;
+  if (!state.stations.length) {
+    dom.stationList.innerHTML = '<p class="empty">Aucune station. Cliquez sur « ＋ Station » puis sur la carte.</p>';
+    return;
+  }
+
+  dom.stationList.innerHTML = state.stations.map(s => `
+    <div class="item st${s.id === state.selectedStation ? ' sel' : ''}" data-id="${s.id}">
+      <input data-k="name" value="${escapeHtml(s.name)}" placeholder="Nom">
+      <input data-k="lat" type="number" step="0.00001" value="${s.lat.toFixed(5)}" title="Latitude">
+      <input data-k="lng" type="number" step="0.00001" value="${s.lng.toFixed(5)}" title="Longitude">
+      <button class="del" title="Supprimer">✕</button>
+    </div>`).join('');
+}
+
+function updateStationSelectionUI() {
+  for (const item of dom.stationList.querySelectorAll('.item.st')) {
+    item.classList.toggle('sel', item.dataset.id === state.selectedStation);
+  }
+}
+
+function renderLobs() {
+  dom.lobCount.textContent = state.lobs.length;
+  if (!state.lobs.length) {
+    dom.lobList.innerHTML = '<p class="empty">Aucun relèvement. Sélectionnez une station puis « ＋ Relèvement ».</p>';
+    return;
+  }
+
+  // Pré-construit la liste d'options une seule fois (O(S + L) au lieu de O(S * L))
+  const baseOptions = state.stations
+    .map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`)
+    .join('');
+
+  dom.lobList.innerHTML = state.lobs.map((l, i) => `
+    <div class="item lob" data-id="${l.id}" style="--c:${lobColor(i)}">
+      <span class="swatch"></span>
+      <select data-k="stationId">${baseOptions}</select>
+      <input data-k="az" type="number" step="0.1" min="0" max="360" value="${l.az}" title="Azimut (°)">
+      <input data-k="freq" type="number" step="0.005" value="${l.freq == null ? '' : l.freq}" placeholder="MHz" title="Fréquence">
+      <button class="del" title="Supprimer">✕</button>
+    </div>`).join('');
+
+  const selects = dom.lobList.querySelectorAll('select[data-k="stationId"]');
+  state.lobs.forEach((l, i) => { selects[i].value = l.stationId; });
+}
+
+function renderResult(fix) {
+  if (fix && fix.degenerate) {
+    dom.result.innerHTML = '<p class="warn">Relèvements quasi parallèles : pas d’intersection unique exploitable.</p>';
+    return;
+  }
+  if (!fix) {
+    const msg = state.lobs.length < 2
+      ? 'Ajoutez au moins 2 relèvements pour calculer le point de fixe.'
+      : 'Relèvements incomplets (station manquante).';
+    dom.result.innerHTML = `<p class="empty">${msg}</p>`;
+    return;
+  }
+
+  const prec = fix.ellipse ? `± ${fix.ellipse.a.toFixed(0)} m (95 %)` : '—';
+  const coords = `${fix.lat.toFixed(5)}, ${fix.lng.toFixed(5)}`;
+
+  dom.result.innerHTML = `
+    <div class="fixgrid">
+      <div><span class="lbl">Latitude</span><b>${fix.lat.toFixed(5)}</b></div>
+      <div><span class="lbl">Longitude</span><b>${fix.lng.toFixed(5)}</b></div>
+      <div><span class="lbl">RMS</span><b>${fix.rms.toFixed(0)} m</b></div>
+      <div><span class="lbl">Ellipse</span><b>${prec}</b></div>
+    </div>
+    <button id="btnCopy" class="w-full" data-coords="${coords}">Copier les coordonnées</button>`;
+}
+
+/* =========================================================
+   Carte Leaflet (couches indépendantes)
+   ========================================================= */
+let map, gStations, gRays, gFix;
+
+function drawRays() {
+  gRays.clearLayers();
+  const rayDistM = state.rayKm * 1000;
+  const midDistM = state.rayKm * 500;
+
+  state.lobs.forEach((l, i) => {
+    const s = state.stationById.get(l.stationId);
+    if (!s) return;
+
+    const col = lobColor(i);
+    const end = destinationPoint(s.lat, s.lng, l.az, rayDistM);
+    const freqLabel = l.freq ? ` · ${l.freq} MHz` : '';
+
+    L.polyline([[s.lat, s.lng], end], {
+      color: col, weight: 2, opacity: .92, interactive: true
+    })
+      .bindTooltip(`${l.az.toFixed(1)}° · ${escapeHtml(s.name)}${freqLabel}`, { sticky: true })
+      .addTo(gRays);
+
+    // Repère directionnel à mi-parcours
+    const mid = destinationPoint(s.lat, s.lng, l.az, midDistM);
+    L.circleMarker(mid, {
+      radius: 3, color: col, weight: 0, fillColor: col, fillOpacity: .9, interactive: false
+    }).addTo(gRays);
+  });
+}
+
+function drawStations() {
+  gStations.clearLayers();
+
+  for (const s of state.stations) {
+    const sel = s.id === state.selectedStation;
+    const marker = L.circleMarker([s.lat, s.lng], {
+      radius: sel ? 9 : 7,
+      color: sel ? '#ffb020' : '#4fa3f7',
+      weight: 2.5,
+      fillColor: '#0b2a55',
+      fillOpacity: 1
+    }).addTo(gStations);
+
+    marker.bindTooltip(s.name, { permanent: true, direction: 'top', offset: [0, -8] });
+    marker.on('click', ev => {
+      L.DomEvent.stopPropagation(ev);
+      selectStation(s.id);
+    });
+  }
+}
+
+function drawFix() {
+  gFix.clearLayers();
+  const fix = computeFix(state.lobs, state.stationById);
+  renderResult(fix);
+  if (!fix || fix.degenerate) return;
+
+  if (fix.ellipse) {
+    L.polygon(fix.ellipse.pts, {
+      color: '#ffb020', weight: 1.5, opacity: .85,
+      fillColor: '#ffb020', fillOpacity: .10, interactive: false
+    }).addTo(gFix);
+  }
+
+  L.circleMarker([fix.lat, fix.lng], {
+    radius: 6, color: '#ffffff', weight: 2,
+    fillColor: '#ff5c5c', fillOpacity: 1
+  })
+    .bindTooltip(`Fixe · RMS ${fix.rms.toFixed(0)} m`, { direction: 'top', offset: [0, -8] })
+    .addTo(gFix);
+}
+
+function draw({ rays = true, stations = true, fix = true } = {}) {
+  if (!map) return;
+  if (rays) drawRays();
+  if (stations) drawStations();
+  if (fix) drawFix();
+}
+
+/* =========================================================
+   Actions & interactions
+   ========================================================= */
+function selectStation(id) {
+  state.selectedStation = id;
+  updateStationSelectionUI();
+  draw({ rays: false, stations: true, fix: false });
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  dom.btnStation.classList.toggle('active', mode === 'station');
+  dom.btnLob.classList.toggle('active', mode === 'lob');
+  dom.map.classList.toggle('picking', !!mode);
+
+  if (mode === 'lob') {
+    if (!state.selectedStation && state.stations.length) {
+      state.selectedStation = state.stations[0].id;
+    }
+    const station = state.stationById.get(state.selectedStation);
+    if (!station) {
+      toast('Créez d’abord une station');
+      setMode(null);
+      return;
+    }
+    toast(`Cliquez sur la carte : relèvement depuis « ${station.name} »`);
+  } else if (mode === 'station') {
+    toast('Cliquez sur la carte pour poser une station');
+  }
+
+  draw({ rays: false, stations: true, fix: false });
+}
+
+function addStation(lat, lng) {
+  const station = {
+    id: uid(),
+    name: `Station ${state.seq++}`,
+    lat: roundCoord(lat),
+    lng: roundCoord(lng)
+  };
+  state.stations.push(station);
+  state.stationById.set(station.id, station);
+  state.selectedStation = station.id;
+
+  renderStations();
+  renderLobs();
+  draw();
+  saveState();
+}
+
+function addLob(stationId, az) {
+  state.lobs.push({
+    id: uid(),
+    stationId,
+    az: normalizeAzimuth(az),
+    freq: null,
+    time: new Date().toISOString().slice(0, 16).replace('T', ' ')
+  });
+
+  renderLobs();
+  draw({ rays: true, stations: false, fix: true });
+  saveState();
+}
+
+function onMapClick(e) {
+  if (state.mode === 'station') {
+    addStation(e.latlng.lat, e.latlng.lng);
+    setMode(null);
+    return;
+  }
+  if (state.mode !== 'lob') return;
+
+  const s = state.stationById.get(state.selectedStation);
+  if (!s) {
+    toast('Aucune station sélectionnée');
+    setMode(null);
+    return;
+  }
+
+  const az = computeBearing(s.lat, s.lng, e.latlng.lat, e.latlng.lng);
+  addLob(s.id, Math.round(az * 10) / 10);
+  setMode(null);
+}
+
+/* =========================================================
+   Import / Export (actions utilisateur)
+   ========================================================= */
+function exportXlsx() {
+  if (!state.stations.length && !state.lobs.length) { toast('Rien à exporter'); return; }
+  const fix = computeFix(state.lobs, state.stationById);
+  const wb = buildWorkbook(state.stations, state.lobs, state.stationById, fix);
+  XLSX.writeFile(wb, `lob-${fileTimestamp()}.xlsx`);
+  toast('Export XLSX effectué');
+}
+
+async function exportZip() {
+  if (!window.JSZip) { toast('JSZip indisponible'); return; }
+  if (!state.stations.length && !state.lobs.length) { toast('Rien à exporter'); return; }
+
+  const fix = computeFix(state.lobs, state.stationById);
+  const wb = buildWorkbook(state.stations, state.lobs, state.stationById, fix);
+  const geo = toGeoJSON(state.stations, state.lobs, state.stationById, state.rayKm, fix);
+
+  const zip = new JSZip();
+  const base = `lob-${fileTimestamp()}`;
+  zip.file(`${base}.xlsx`, XLSX.write(wb, { bookType: 'xlsx', type: 'base64' }), { base64: true });
+  zip.file(`${base}.geojson`, JSON.stringify(geo, null, 2));
+
+  const blob = await zip.generateAsync({ type: 'blob' });
+  downloadBlob(blob, `${base}.zip`);
+  toast('Archive ZIP générée');
+}
+
+function importXlsx(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
+      const { stations, lobs } = parseWorkbook(wb);
+
+      if (!stations.length) {
+        toast('Aucune station reconnue dans le fichier');
+        return;
+      }
+
+      const validStations = stations.filter(s => Number.isFinite(s.lat) && Number.isFinite(s.lng));
+      const validIds = new Set(validStations.map(s => s.id));
+
+      state.stations = validStations;
+      rebuildStationIndex();
+      state.lobs = lobs.filter(l => validIds.has(l.stationId));
+      state.selectedStation = state.stations.length ? state.stations[0].id : null;
+      state.seq = state.stations.length + 1;
+
+      renderStations();
+      renderLobs();
+      draw();
+      saveState();
+      toast(`${state.stations.length} station(s) · ${state.lobs.length} relèvement(s) importés`);
+
+      if (state.stations.length) {
+        map.fitBounds(L.latLngBounds(state.stations.map(s => [s.lat, s.lng])), { padding: [60, 60], maxZoom: 11 });
+      }
+    } catch (err) {
+      console.error(err);
+      toast('Échec de la lecture du fichier');
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+/* =========================================================
+   Liaison des événements UI
+   ========================================================= */
+function bindToolbar() {
+  dom.btnStation.onclick = () => setMode(state.mode === 'station' ? null : 'station');
+  dom.btnLob.onclick = () => setMode(state.mode === 'lob' ? null : 'lob');
+  dom.btnExport.onclick = exportXlsx;
+  dom.btnImport.onclick = () => dom.fileInput.click();
+  dom.btnZip.onclick = exportZip;
+
+  dom.btnClear.onclick = () => {
+    if (!confirm('Effacer toutes les stations et tous les relèvements ?')) return;
+    state.stations = [];
+    state.stationById.clear();
+    state.lobs = [];
+    state.selectedStation = null;
+    state.seq = 1;
+    renderStations();
+    renderLobs();
+    draw();
+    saveState();
+  };
+
+  dom.fileInput.onchange = e => {
+    const file = e.target.files && e.target.files[0];
+    if (file) importXlsx(file);
+    e.target.value = '';
+  };
+
+  dom.rayLen.oninput = e => {
+    const v = parseFloat(e.target.value);
+    if (!Number.isFinite(v) || v <= 0) return;
+    state.rayKm = v;
+    draw({ rays: true, stations: false, fix: false });
+    saveState();
+  };
+}
+
+function bindStationList() {
+  dom.stationList.addEventListener('input', e => {
+    const item = e.target.closest('.item');
+    if (!item) return;
+    const s = state.stationById.get(item.dataset.id);
+    if (!s) return;
+
+    const k = e.target.dataset.k;
+    if (k === 'name') {
+      s.name = e.target.value;
+      draw({ rays: true, stations: true, fix: false });
+    } else {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v)) s[k] = v;
+      draw();
+    }
+    saveState();
+  });
+
+  dom.stationList.addEventListener('blur', e => {
+    if (e.target.tagName === 'INPUT' && e.target.dataset.k === 'name') renderLobs();
+  }, true);
+
+  dom.stationList.addEventListener('click', e => {
+    const item = e.target.closest('.item');
+    if (!item) return;
+    const id = item.dataset.id;
+
+    if (!e.target.classList.contains('del')) {
+      selectStation(id);
+      return;
+    }
+
+    state.stations = state.stations.filter(s => s.id !== id);
+    state.stationById.delete(id);
+    state.lobs = state.lobs.filter(l => l.stationId !== id);
+    if (state.selectedStation === id) state.selectedStation = null;
+
+    renderStations();
+    renderLobs();
+    draw();
+    saveState();
+  });
+}
+
+function bindLobList() {
+  const lobById = id => state.lobs.find(x => x.id === id);
+
+  const onEditLob = e => {
+    const item = e.target.closest('.item');
+    if (!item) return;
+    const lob = lobById(item.dataset.id);
+    if (!lob) return;
+
+    const k = e.target.dataset.k;
+    if (k === 'stationId') {
+      lob.stationId = e.target.value;
+      draw({ rays: true, stations: false, fix: true });
+    } else if (k === 'az') {
+      const v = parseFloat(e.target.value);
+      if (Number.isFinite(v)) lob.az = normalizeAzimuth(v);
+      draw({ rays: true, stations: false, fix: true });
+    } else if (k === 'freq') {
+      const v = parseFloat(e.target.value);
+      lob.freq = Number.isFinite(v) && e.target.value !== '' ? v : null;
+      draw({ rays: true, stations: false, fix: false });
+    }
+    saveState();
+  };
+
+  dom.lobList.addEventListener('input', onEditLob);
+  dom.lobList.addEventListener('change', onEditLob);
+  dom.lobList.addEventListener('click', e => {
+    if (!e.target.classList.contains('del')) return;
+    const item = e.target.closest('.item');
+    if (!item) return;
+
+    state.lobs = state.lobs.filter(l => l.id !== item.dataset.id);
+    renderLobs();
+    draw({ rays: true, stations: false, fix: true });
+    saveState();
+  });
+}
+
+function bindUI() {
+  bindToolbar();
+  bindStationList();
+  bindLobList();
+
+  dom.result.addEventListener('click', e => {
+    const btn = e.target.closest('#btnCopy');
+    if (!btn) return;
+    const txt = btn.dataset.coords;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(txt).then(() => toast('Coordonnées copiées'), () => toast(txt));
+    } else {
+      toast(txt);
+    }
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && state.mode) setMode(null);
+  });
+
+  window.addEventListener('resize', () => map && map.invalidateSize());
+}
+
+/* =========================================================
+   Démarrage (attend Leaflet / XLSX, y compris fallback CDN)
+   ========================================================= */
+function start() {
+  cacheDom();
+  map = L.map('map', { zoomControl: true, worldCopyJump: true })
+    .setView(MAP_CENTER, MAP_ZOOM);
+
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19,
+    subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap &copy; CARTO'
+  }).addTo(map);
+
+  gRays = L.layerGroup().addTo(map);
+  gStations = L.layerGroup().addTo(map);
+  gFix = L.layerGroup().addTo(map);
+
+  map.on('click', onMapClick);
+
+  loadState();
+  dom.rayLen.value = state.rayKm;
+  bindUI();
+  renderStations();
+  renderLobs();
+  draw();
+  setTimeout(() => map.invalidateSize(), 60);
+}
+
+let tries = 0;
+let booted = false;
+
+function boot() {
+  if (booted) return;
+  if (window.L && window.XLSX) {
+    booted = true;
+    start();
+    return;
+  }
+  if (++tries > BOOT_MAX_TRIES) {
+    document.body.innerHTML =
+      '<p style="padding:24px;font-family:system-ui;color:#e6eefb">' +
+      'Impossible de charger Leaflet et/ou SheetJS. Vérifiez le dossier <code>lib/</code> ' +
+      'ou votre connexion réseau.</p>';
+    return;
+  }
+  setTimeout(boot, BOOT_RETRY_MS);
+}
+
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', boot);
+} else {
+  boot();
+}
+
+})();
+</script>
+</body>
+</html>
