@@ -52,6 +52,18 @@
       "created_at": "2026-12-04T20:00:10.385Z",
       "sender": "macOS",
       "is_cancelled": false
+    },
+    {
+      "id": "ca8899e4-8326-4927-8297-a1404600c5d8",
+      "role": "user",
+      "content": "Yes",
+      "status": "pending",
+      "model": "gemini-4-hydrogen-high",
+      "client_type": "gemini-bridge",
+      "parent_message_id": null,
+      "created_at": "2026-12-04T20:01:16.185Z",
+      "sender": "ios",
+      "is_cancelled": false
     }
   ]
 }
